@@ -33,10 +33,12 @@ class RPS_Bulk_Actions {
         if ( $doaction === 'synch_products' ) {
             $stores = get_option( 'wc_api_mps_stores', array() );
             $store_urls = array_keys( array_filter( $stores, function( $s ) { return ! empty( $s['status'] ); } ) );
-            if ( ! empty( $store_urls ) ) {
-                RPS_Background_Sync::instance()->create_batch( $post_ids, $store_urls );
-            }
-            return add_query_arg( 'synched_products', count( $post_ids ), $redirect_to );
+            $batch  = RPS_Background_Sync::instance()->create_batch( $post_ids, $store_urls );
+            $synced = $batch ? $batch['total'] : 0;
+            return add_query_arg( array(
+                'synched_products'       => $synced,
+                'synch_products_skipped' => count( $post_ids ) - $synced,
+            ), $redirect_to );
         }
 
         // Delete all sync data
@@ -86,6 +88,10 @@ class RPS_Bulk_Actions {
         if ( ! empty( $_REQUEST['synched_products'] ) ) {
             $c = intval( $_REQUEST['synched_products'] );
             echo "<div class='updated fade'><p>Sync avviato in background per {$c} prodotti. <a href='" . admin_url('admin.php?page=wc_api_mps_bulk_sync') . "'>Vedi progresso</a></p></div>";
+        }
+        if ( ! empty( $_REQUEST['synch_products_skipped'] ) ) {
+            $c = intval( $_REQUEST['synch_products_skipped'] );
+            echo "<div class='notice notice-warning'><p>{$c} prodotti non sincronizzati: non sono assegnati a nessun sito attivo.</p></div>";
         }
         if ( ! empty( $_REQUEST['synch_data_delete_in_products'] ) ) {
             $c = intval( $_REQUEST['synch_data_delete_in_products'] );

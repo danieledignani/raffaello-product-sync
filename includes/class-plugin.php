@@ -240,8 +240,12 @@ class RPS_Plugin {
             $store_urls = array( $store_url );
         }
 
-        $batch_id = RPS_Background_Sync::instance()->create_batch( $product_ids, $store_urls );
-        wp_send_json_success( array( 'batch_id' => $batch_id, 'count' => count( $product_ids ) ) );
+        $batch = RPS_Background_Sync::instance()->create_batch( $product_ids, $store_urls );
+        if ( ! $batch ) {
+            wp_send_json_error( 'Nessun prodotto assegnato agli store attivi' );
+            return;
+        }
+        wp_send_json_success( array( 'batch_id' => $batch['id'], 'count' => $batch['total'] ) );
     }
 
     public function ajax_sync_all_filtered() {
@@ -249,6 +253,7 @@ class RPS_Plugin {
         if ( ! current_user_can( 'manage_options' ) ) wp_die();
 
         $store_urls = isset( $_POST['stores'] ) ? array_map( 'sanitize_text_field', $_POST['stores'] ) : array();
+        $assign_stores = ! empty( $store_urls );
         // Se nessuno store selezionato, usa tutti gli store attivi
         // (ogni prodotto verrà sincronizzato verso i suoi store configurati in ACF)
         if ( empty( $store_urls ) ) {
@@ -309,8 +314,12 @@ class RPS_Plugin {
             return;
         }
 
-        $batch_id = RPS_Background_Sync::instance()->create_batch( $product_ids, $store_urls );
-        wp_send_json_success( array( 'batch_id' => $batch_id, 'count' => count( $product_ids ) ) );
+        $batch = RPS_Background_Sync::instance()->create_batch( $product_ids, $store_urls, $assign_stores );
+        if ( ! $batch ) {
+            wp_send_json_error( 'Nessun prodotto assegnato agli store attivi' );
+            return;
+        }
+        wp_send_json_success( array( 'batch_id' => $batch['id'], 'count' => $batch['total'] ) );
     }
 
     /**

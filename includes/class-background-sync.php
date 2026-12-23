@@ -28,8 +28,14 @@ class RPS_Background_Sync {
     /**
      * Crea un batch di sincronizzazione.
      * Schedula un'azione per ogni prodotto tramite Action Scheduler.
+     *
+     * By default each product goes only to the stores already set in its sites_to_synch field.
+     * With $assign_stores the given stores are added to that field first: use it only when
+     * the user picked them explicitly.
+     *
+     * @return array|null Batch data, or null when no product has a store to sync to.
      */
-    public function create_batch( $product_ids, $store_urls ) {
+    public function create_batch( $product_ids, $store_urls, $assign_stores = false ) {
         $batch_id = 'batch_' . time() . '_' . wp_generate_password( 6, false );
 
         // Filtra gli store selezionati
@@ -41,10 +47,30 @@ class RPS_Background_Sync {
             }
         }
 
+        $stores_by_product = array();
+        foreach ( $product_ids as $pid ) {
+            if ( $assign_stores ) {
+                foreach ( $selected_stores as $sc ) {
+                    wc_api_mps_add_site_to_synch( $pid, $sc['acf_opt_value'] );
+                }
+            }
+            $product_stores = self::filter_assigned_stores( $pid, $selected_stores );
+            if ( $product_stores ) {
+                $stores_by_product[ $pid ] = array_keys( $product_stores );
+            }
+        }
+
+        $logger  = RPS_Logger::instance();
+        $skipped = count( $product_ids ) - count( $stores_by_product );
+        if ( ! $stores_by_product ) {
+            $logger->warning( 'batch_create', "Nessun batch creato: {$skipped} prodotti senza store assegnati" );
+            return null;
+        }
+
         // Salva stato batch
         $batch_data = array(
             'id'         => $batch_id,
-            'total'      => count( $product_ids ),
+            'total'      => count( $stores_by_product ),
             'completed'  => 0,
             'failed'     => 0,
             'status'     => 'running',
@@ -56,25 +82,28 @@ class RPS_Background_Sync {
         update_option( $this->batch_option_prefix . $batch_id, $batch_data, false );
 
         // Schedula un'azione per ogni prodotto
-        foreach ( $product_ids as $pid ) {
-            // Aggiungi sites_to_synch per ogni prodotto e store
-            foreach ( $selected_stores as $url => $sc ) {
-                wc_api_mps_add_site_to_synch( $pid, $sc['acf_opt_value'] );
-            }
-
+        foreach ( $stores_by_product as $pid => $product_store_urls ) {
             if ( function_exists( 'as_schedule_single_action' ) ) {
                 as_schedule_single_action( time(), 'rps_sync_single_product', array(
                     'product_id'      => (int) $pid,
                     'batch_id'        => $batch_id,
-                    'store_urls_json' => wp_json_encode( array_keys( $selected_stores ) ),
+                    'store_urls_json' => wp_json_encode( $product_store_urls ),
                 ), 'rps-bulk-sync' );
             }
         }
 
-        $logger = RPS_Logger::instance();
-        $logger->info( 'batch_create', "Batch {$batch_id} creato: " . count( $product_ids ) . " prodotti, " . count( $selected_stores ) . " store" );
+        $logger->info( 'batch_create', "Batch {$batch_id} creato: {$batch_data['total']} prodotti, " . count( $selected_stores ) . " store, {$skipped} saltati perché senza store assegnati" );
 
-        return $batch_id;
+        return $batch_data;
+    }
+
+    private static function filter_assigned_stores( $product_id, $stores ) {
+        $sites = get_post_meta( $product_id, 'sites_to_synch', true );
+        if ( ! is_array( $sites ) ) return array();
+
+        return array_filter( $stores, function( $s ) use ( $sites ) {
+            return in_array( $s['acf_opt_value'], $sites );
+        } );
     }
 
     /**
@@ -90,6 +119,8 @@ class RPS_Background_Sync {
         foreach ( $store_urls as $url ) {
             if ( isset( $all_stores[ $url ] ) ) $selected[ $url ] = $all_stores[ $url ];
         }
+        // The forced sync below would add back a store removed from the product after scheduling.
+        $selected = self::filter_assigned_stores( $product_id, $selected );
 
         $success = false;
         try {

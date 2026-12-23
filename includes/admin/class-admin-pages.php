@@ -192,8 +192,10 @@ class RPS_Admin_Pages {
             $records = array_map( 'intval', $_POST['records'] );
             $selected_stores = isset( $_POST['stores'] ) ? $_POST['stores'] : array();
             if ( ! empty( $records ) && ! empty( $selected_stores ) ) {
-                $batch_id = RPS_Background_Sync::instance()->create_batch( $records, $selected_stores );
-                echo '<div class="notice notice-info"><p>Bulk sync avviato in background! Batch ID: <strong>' . esc_html( $batch_id ) . '</strong>. Puoi monitorare il progresso qui sotto.</p></div>';
+                $batch = RPS_Background_Sync::instance()->create_batch( $records, $selected_stores, true );
+                if ( $batch ) {
+                    echo '<div class="notice notice-info"><p>Bulk sync avviato in background! Batch ID: <strong>' . esc_html( $batch['id'] ) . '</strong>. Puoi monitorare il progresso qui sotto.</p></div>';
+                }
             }
         }
 
