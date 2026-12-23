@@ -2,6 +2,11 @@
 
 Tutte le modifiche rilevanti al plugin sono documentate in questo file.
 
+## [4.5.6] - 2026-12-23
+
+### Modifiche
+- Fix 'Forza Sincronizzazione' e sync massivi: ogni prodotto va solo ai siti già assegnati, non più a tutti gli store attivi
+
 ## [4.5.5] - 2026-04-01
 
 ### Modifiche
